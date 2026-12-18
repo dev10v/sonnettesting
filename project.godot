@@ -1,0 +1,19 @@
+; Lunar Landing Simulator — Godot 4.6
+config_version=5
+
+[application]
+config/name="Lunar Landing Simulator"
+run/main_scene="res://scenes/main.tscn"
+
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+
+[physics]
+3d/default_gravity=1.62
+
+[rendering]
+renderer/rendering_method="forward_plus"
+renderer/rendering_method.mobile="mobile"
+lights_and_shadows/directional_shadow/size=4096
