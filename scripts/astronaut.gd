@@ -68,7 +68,7 @@ func _physics_process(delta: float) -> void:
     if Input.is_action_just_pressed("jump") and is_on_floor():
         velocity.y = JUMP_VELOCITY
     move_and_slide()
-    if input.length() > 0.1:
+    if input.length() > 0.1 or not is_on_floor():
         oxygen = maxf(0.0, oxygen - OXYGEN_DRAIN * delta)
     if lamp.visible:
         battery = maxf(0.0, battery - BATTERY_DRAIN * delta)

@@ -7,6 +7,11 @@ const CRATER_COUNT: int = 16
 const START_HEIGHT: float = 24.0
 const SUN_DIRECTION: Vector3 = Vector3(-0.7, 0.22, -0.3)
 const EQUIPMENT_LIMIT: int = 12
+const FOOTPRINT_LIFETIME: float = 120.0
+const FOOTPRINT_OFFSET: float = 0.10
+const FOOTPRINT_LIFT: float = 0.015
+const FOOTPRINT_RAY_HEIGHT: float = 0.5
+const FOOTPRINT_RAY_DEPTH: float = 1.0
 var noise: FastNoiseLite = FastNoiseLite.new()
 var craters: Array[Vector3] = []
 var lander: LunarLander
@@ -15,6 +20,7 @@ var hud: LunarHUD
 var audio: LunarAudio
 var can_exit: bool = false
 var deployed: int = 0
+var left_foot: bool = false
 var regolith: StandardMaterial3D
 
 func _ready() -> void:
@@ -78,12 +84,8 @@ func _setup_environment() -> void:
     var env: Environment = Environment.new()
     env.background_mode = Environment.BG_SKY
     var sky: Sky = Sky.new()
-    var sky_material: ProceduralSkyMaterial = ProceduralSkyMaterial.new()
-    sky_material.sky_top_color = Color.BLACK
-    sky_material.sky_horizon_color = Color.BLACK
-    sky_material.ground_bottom_color = Color.BLACK
-    sky_material.ground_horizon_color = Color.BLACK
-    sky_material.sun_angle_max = 0.0
+    var sky_material: ShaderMaterial = ShaderMaterial.new()
+    sky_material.shader = load("res://shaders/lunar_sky.gdshader")
     sky.sky_material = sky_material
     env.sky = sky
     env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -115,17 +117,6 @@ func _setup_environment() -> void:
     sun.shadow_normal_bias = 0.8
     add_child(sun)
     sun.look_at(-SUN_DIRECTION.normalized(), Vector3.UP)
-    var earth: MeshInstance3D = MeshInstance3D.new()
-    var sphere: SphereMesh = SphereMesh.new()
-    sphere.radius = 3.0
-    sphere.height = 6.0
-    earth.mesh = sphere
-    var earth_material: StandardMaterial3D = StandardMaterial3D.new()
-    earth_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-    earth_material.albedo_color = Color(0.15, 0.38, 0.75)
-    earth.material_override = earth_material
-    earth.position = Vector3(-170, 90, -400)
-    add_child(earth)
 
 func _height(x: float, z: float) -> float:
     var height: float = noise.get_noise_2d(x, z) * 1.4
@@ -165,12 +156,7 @@ func _setup_terrain() -> void:
                 surface.add_vertex(vertex)
     surface.generate_normals()
     var terrain_mesh: ArrayMesh = surface.commit()
-    regolith = StandardMaterial3D.new()
-    regolith.albedo_color = Color(0.34, 0.33, 0.31)
-    regolith.roughness = 0.94
-    regolith.metallic_specular = 0.3
-    regolith.uv1_triplanar = true
-    regolith.uv1_scale = Vector3(20, 20, 20)
+    regolith = LunarMaterials.regolith()
     var terrain: MeshInstance3D = MeshInstance3D.new()
     terrain.mesh = terrain_mesh
     terrain.material_override = regolith
@@ -204,6 +190,22 @@ func _setup_rocks() -> void:
     add_child(instance)
 
 func _on_step(pos: Vector3) -> void:
+    left_foot = not left_foot
+    var foot_pos: Vector3 = pos + astronaut.global_basis.x * (FOOTPRINT_OFFSET if left_foot else -FOOTPRINT_OFFSET)
+    var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+        foot_pos + Vector3.UP * FOOTPRINT_RAY_HEIGHT,
+        foot_pos - Vector3.UP * FOOTPRINT_RAY_DEPTH
+    )
+    query.exclude = [astronaut.get_rid()]
+    var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
+    if hit.is_empty() or not (hit["collider"] as Node).is_in_group("terrain"):
+        return
+    var normal: Vector3 = hit["normal"]
+    var forward: Vector3 = astronaut.global_basis.z.slide(normal).normalized()
+    if forward.length_squared() < 0.0001:
+        return
+    var right: Vector3 = normal.cross(forward).normalized()
+    forward = right.cross(normal).normalized()
     var mark: MeshInstance3D = MeshInstance3D.new()
     var mesh: BoxMesh = BoxMesh.new()
     mesh.size = Vector3(0.16, 0.01, 0.3)
@@ -212,9 +214,8 @@ func _on_step(pos: Vector3) -> void:
     material.albedo_color = Color(0.13, 0.12, 0.11)
     mark.material_override = material
     add_child(mark)
-    mark.global_position = pos + Vector3.UP * 0.02
-    mark.rotation.y = astronaut.rotation.y
-    get_tree().create_timer(120.0).timeout.connect(mark.queue_free)
+    mark.global_transform = Transform3D(Basis(right, normal, forward), hit["position"] + normal * FOOTPRINT_LIFT)
+    get_tree().create_timer(FOOTPRINT_LIFETIME).timeout.connect(mark.queue_free)
 
 func _deploy_equipment(pos: Vector3) -> void:
     if deployed >= EQUIPMENT_LIMIT:

@@ -65,7 +65,7 @@ func _box(parent: Node3D, size: Vector3, pos: Vector3, material: Material) -> vo
     parent.add_child(instance)
 
 func _build_lander() -> void:
-    var gold: StandardMaterial3D = _material(Color(0.85, 0.65, 0.25), 0.9, 0.25)
+    var gold: StandardMaterial3D = LunarMaterials.foil()
     var silver: StandardMaterial3D = _material(Color(0.85, 0.85, 0.9), 1.0, 0.15)
     var collision: CollisionShape3D = CollisionShape3D.new()
     var shape: BoxShape3D = BoxShape3D.new()
@@ -79,6 +79,22 @@ func _build_lander() -> void:
         for z: int in [-1, 1]:
             _box(self, Vector3(0.18, 1.8, 0.18), Vector3(x * LEG_SPACING, -0.7, z * LEG_SPACING), silver)
             _box(self, Vector3(0.9, 0.16, 0.9), Vector3(x * LEG_SPACING, -1.65, z * LEG_SPACING), gold)
+    # Decorative braces, tanks, and ladder do not alter the existing collision body.
+    for x: int in [-1, 1]:
+        for z: int in [-1, 1]:
+            var tank: MeshInstance3D = MeshInstance3D.new()
+            var tank_mesh: SphereMesh = SphereMesh.new()
+            tank_mesh.radius = 0.48
+            tank_mesh.height = 0.96
+            tank.mesh = tank_mesh
+            tank.material_override = silver
+            tank.position = Vector3(x * 1.2, 0.15, z * 1.2)
+            add_child(tank)
+            _brace(Vector3(x * 1.1, 0.0, z * 1.1), Vector3(x * LEG_SPACING, -1.5, z * LEG_SPACING), silver)
+    for x: float in [-0.35, 0.35]:
+        _box(self, Vector3(0.07, 2.3, 0.07), Vector3(x, -0.3, 1.75), silver)
+    for rung: int in 7:
+        _box(self, Vector3(0.7, 0.06, 0.07), Vector3(0.0, -1.3 + rung * 0.34, 1.75), silver)
     camera = Camera3D.new()
     camera.position = Vector3(0, 5, CAMERA_DISTANCE)
     add_child(camera)
@@ -103,3 +119,16 @@ func _build_lander() -> void:
     plume.draw_pass_1 = quad
     add_child(plume)
     plume.emitting = false
+
+func _brace(start: Vector3, end: Vector3, material: Material) -> void:
+    var beam: MeshInstance3D = MeshInstance3D.new()
+    var mesh: CylinderMesh = CylinderMesh.new()
+    mesh.top_radius = 0.045
+    mesh.bottom_radius = 0.045
+    mesh.height = start.distance_to(end)
+    beam.mesh = mesh
+    beam.material_override = material
+    beam.position = (start + end) * 0.5
+    var direction: Vector3 = (end - start).normalized()
+    beam.quaternion = Quaternion(Vector3.UP, direction)
+    add_child(beam)
